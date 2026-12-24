@@ -20,7 +20,13 @@ def small(p, tmp):  # 压小一点：有什么用什么，都没有就用原图
     out = os.path.join(tmp, os.path.splitext(os.path.basename(p))[0] + '.jpg')
     try:
         from PIL import Image
-        im = Image.open(p).convert('RGB'); im.thumbnail((1024, 1024)); im.save(out, quality=88); return out
+        im = Image.open(p)
+        if im.mode in ('RGBA', 'LA', 'P') and im.convert('RGBA').getchannel('A').getextrema()[0] < 250:  # 透明底：外皮垫一块对比色，内里和流心垫平均色
+            im = im.convert('RGBA'); s = im.resize((64, 64)); q = list(s.getdata() if not hasattr(s, 'get_flattened_data') else s.get_flattened_data()); q = [c for c in q if c[3] > 200] or [(128, 128, 128, 255)]
+            m = tuple(sum(c[i] for c in q) // len(q) for i in range(3))
+            if os.path.splitext(os.path.basename(p))[0].endswith('_skin'): m = (80, 84, 90) if sum(m) > 400 else (218, 218, 218)
+            b = Image.new('RGB', im.size, m); b.paste(im, mask=im.getchannel('A')); im = b
+        im = im.convert('RGB'); im.thumbnail((1024, 1024)); im.save(out, quality=88); return out
     except Exception: pass
     try:
         if sys.platform == 'darwin':

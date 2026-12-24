@@ -49,7 +49,7 @@ function layout(){if(!R)return;const W=innerWidth,H=innerHeight,mx=Math.max(1.5,
  cv.width=L.w;cv.height=L.h;cv.style.cssText=`left:${x0/scale}px;top:${y0/scale}px;width:${L.w/scale}px;height:${L.h/scale}px`;if(sim)R.draw(L);
  const top=safe&&safe.top?Math.max(safe.top,0):0;$('top').style.top=Math.max(top+6,cy-S*.93-104)+'px';$('bot').style.top=cy+S*.93+8+'px'}
 const spare={};
-function reset(k){id=k||id;sim=(spare[id]&&spare[id].pop())||makeSim(id);R.setSim(sim);hintStep=0;pts.clear();for(const b of document.querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',b.dataset.k===id);hint()}
+function reset(k){id=k||id;sim=(spare[id]&&spare[id].pop())||makeSim(id);R.setSim(sim);snd.fill(sim.kind);hintStep=0;pts.clear();for(const b of document.querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',b.dataset.k===id);hint()}
 function hint(){$('again').textContent=ITEMS[id].again||'再来一颗';$('hint').textContent=ITEMS[id].hint[hintStep]}
 const pts=new Map(),cl=v=>Math.max(-.84,Math.min(.84,v)),PX=e=>(e.clientX-L.x)/L.s,PY=e=>-(e.clientY-L.y)/L.s;
 function end(){for(const i of pts.keys())sim.up(i);pts.clear()}
@@ -66,13 +66,14 @@ const H=1/120;let last=0,acc=0,fn=0,ft=0,best=99,skip=30,idleT=0,wasBad=false;
 const stat=window.__stat={fps:0,scale:0,q:0,frames:[],cracks:0,phys:0,draw:0,max:0,n:0};
 function frame(t){requestAnimationFrame(frame);let dt=last?(t-last)/1000:H;last=t;if(dt>.25){dt=H;fn=ft=0;skip=20}
  stat.frames.push(dt*1000);if(stat.frames.length>1200)stat.frames.shift();stat.n++;stat.max=Math.max(stat.max,dt*1000);
- if(!sim.fingers.size&&sim.time-(sim.busyT||0)>4){fn=ft=0;skip=10;idle(t);return} // 没人捏、也静下来了：不算不画，省电不发烫
+ if(!sim.fingers.size&&sim.time-(sim.busyT||0)>(sim.kind===2&&sim.broken?16:4)){if(snd.fg)snd.soda(0,false,false);fn=ft=0;skip=10;idle(t);return} // 没人捏、也静下来了：不算不画，省电不发烫
  if(skip>0)skip--;else{fn++;ft+=dt*1000;if(fn>=20){const m=ft/fn;best=Math.min(best,m);fn=ft=0;stat.fps=1000/m;const bad=m>19.5||(best<10.5&&m>13&&tier<2);const d=m>30?2:bad&&wasBad?1:0;wasBad=bad;if(d&&tier<TIER.length-1){tier=Math.min(TIER.length-1,tier+d);layout();skip=8}}}
  stat.scale=scale;stat.q=tier;if(!sim.fingers.size&&sim.time-(sim.busyT||0)>1.3)idle(t);
  acc+=dt;let n=Math.floor(acc/H+.25);acc=Math.max(-H*.5,acc-n*H);if(n>4){n=4;acc=0}if(!n)return;
  const t0=performance.now();for(let i=0;i<n;i++)sim.step(H,i,n);sim.pack();const t1=performance.now();
- let cn=0,snap=false,pops=0,chain=false;for(const e of sim.events){if(e.t==='crack'){cn+=e.n;stat.cracks++}else if(e.t==='snap'){if(sim.multi){pops++;chain=chain||e.chain;snd.pop(ITEMS[id].sound,e.size/ITEMS[id].shape.ax,e.chain,e.x);if(!e.chain)snap=true}else snap=true}else if(e.t==='strain'){snd.strain();hap.light(VIB.strain)}else if(e.t==='press')snd.press(e.goo,e.on);else if(e.t==='release')hap.light(VIB.rebound)}sim.events.length=0;
+ let cn=0,snap=false,pops=0,chain=false,gr=0;for(const e of sim.events){if(e.t==='grind')gr+=e.n;if(e.t==='crack'){cn+=e.n;stat.cracks++}else if(e.t==='snap'){if(sim.multi){pops++;chain=chain||e.chain;snd.pop(ITEMS[id].sound,e.size/ITEMS[id].shape.ax,e.chain,e.x);if(!e.chain)snap=true}else snap=true}else if(e.t==='strain'){snd.strain();hap.light(VIB.strain)}else if(e.t==='press')snd.press(e.goo,e.on);else if(e.t==='release')hap.light(VIB.rebound)}sim.events.length=0;
  const F=sim.fs.length;if(sim.multi){if(cn&&!pops)snd.crumble(ITEMS[id].sound,cn);if(pops)hap.pop(chain)}else if(cn||snap){snd.crack(ITEMS[id].sound,snap?Math.max(9,cn):cn,snap);hap.crack(cn,snap)}
+ if(gr&&!cn&&!snap){snd.grind(ITEMS[id].sound,gr);if(gr>2)hap.light(VIB.knead)}if(sim.kind===2)snd.soda(sim.gas,F>0,sim.broken>0);
  snd.frame(sim.gooTouch,sim.speed,F,n*H);hap.frame(sim.speed,F,n*H);
  const s2=sim.stage?sim.stage():sim.broken>sim.bonds.length*.16?2:sim.broken>12?1:0;if(s2!==hintStep){hintStep=s2;hint()}
  const t2=performance.now();R.draw(L);const t3=performance.now();stat.phys+=(t1-t0-stat.phys)*.05;stat.draw+=(t3-t2-stat.draw)*.05}

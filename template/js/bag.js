@@ -75,7 +75,7 @@ class Bag extends Sim{
  // 碎一颗：只动这一颗
  burst(b,x,y,chain){const s=this.local(b,x,y);const k=s[2]>.8?.8/s[2]:1;b.hx=s[0]*k;b.hy=s[1]*k;b.pop=1;b.Rc=.50;b.t=this.time;b.sp+=this.o.burst;b.j=1;this.popped++;this.lastPop=this.time;this.res=Math.min(1,this.res+.25);
   for(let i=0;i<=NB;i++){const u=i/NB*TAU,r=i<NB?.62:0,d=(r*cos(u)-b.hx)**2+(r*sin(u)-b.hy)**2;b.hp[i]-=.20*exp(-d/.35)}
-  this.deposit(b.x+(x-b.x)*.6,b.y+(y-b.y)*.6,this.volMax/this.nb*.16,.07,this.R());b.juice-=.16;this.events.push({t:'snap',x:b.x,y:b.y,chain,size:b.rad})}
+  this.deposit(b.x+(x-b.x)*.6,b.y+(y-b.y)*.6,(this.volMax-(this.volB||0))/this.nb*(this.kind===1?.16:.10),this.kind===1?.07:.105,this.kind===1?1:this.R());b.juice-=.10;this.events.push({t:'snap',x:b.x,y:b.y,chain,size:b.rad})}
  soft(dt){
   const fs=this.fs,o=this.o;
   for(const f of fs){if(f.tb&&!f.gone&&Math.hypot(f.x-f.ox0,f.y-f.oy0)>.075){f.gone=1;f.tb=null;f.arm=0}}
@@ -86,7 +86,7 @@ class Bag extends Sim{
    const amp=b.pop?.62:.20,k1=1-exp(-dt*22),k0=1-exp(-dt*8);for(let i=0;i<=NB;i++){let tg=0;if(pr>.05){const u=i/NB*TAU,r=i<NB?.62:0;tg=-amp*pr*exp(-((r*cos(u)-lx)**2+(r*sin(u)-ly)**2)/.38)}he[i]+=(tg-he[i])*(tg<he[i]?k1:k0);if(b.pop&&he[i]<hp[i])hp[i]+=(he[i]*.75-hp[i])*Math.min(1,dt*7)*(he[i]*.75<hp[i]?1:0);hp[i]=Math.max(hp[i],-.55)}
    const sq=this.pinch*clamp((b.s-.03)*7,0,1),hard=Math.max(pr,sq);
    b.se+=((b.pop?.17:.045)*pr-b.se)*(1-exp(-dt*(pr>.05?12:16)));
-   if(b.pop){b.sp+=dt*hard*(fs[0]&&fs[0].tb===b?.42:.95)*clamp((o.squash-b.sp)/.6,0,1);b.mash=Math.min(1,b.mash+dt*hard*(.55+.5*Math.min(2,this.speed)));b.Rc=Math.min(2.2,b.Rc+dt*hard*(.30+1.9*Math.min(1.5,this.speed)+(sq>.3?.8:0)));b.press=hard}
+   if(b.pop){b.sp+=dt*hard*(fs[0]&&fs[0].tb===b?.42:.95)*clamp((o.squash-b.sp)/.6,0,1);b.mash=Math.min(1,b.mash+dt*hard*(this.kind===1?1.8:1)*(.55+.5*Math.min(2,this.speed)));b.Rc=Math.min(2.2,b.Rc+dt*hard*(.30+1.9*Math.min(1.5,this.speed)+(sq>.3?.8:0)));b.press=hard}
    else{b.load=near?b.load+dt*near:b.load*exp(-dt*6);const mx=fs.length>1?(fs[0].x+fs[1].x)/2-b.x:0,my=fs.length>1?(fs[0].y+fs[1].y)/2-b.y:0;const v=near?b.load/b.lim:this.pinch>.3?b.s/b.sq*exp(-(mx*mx+my*my)/.11):0; // 挤：离中间越近、受力越大越先爆
     if(v>cv){cv=v;cand=b}}}
   if(cand&&free){let x=cand.x,y=cand.y,bd=9;for(const f of fs){const d=Math.hypot(f.x-x,f.y-y);if(d<bd){bd=d;x=cand.x+clamp(f.x-cand.x,-.1,.1);y=cand.y+clamp(f.y-cand.y,-.1,.1)}}this.burst(cand,x,y,1)}
@@ -94,11 +94,11 @@ class Bag extends Sim{
  buildCells(){
   const o=this.o,R=this.R,bs=this.bs;this.wk=0;this.cells=[];this.bonds=[];const V=[],T=[];
   // 做三种裂法，转个角度分给每颗
-  for(let i=0;i<3;i++){const t=Object.create(Sim.prototype);t.R=R;t.cr=1;t.sr=0;t.f=Object.assign({},this.f,{ax:1,ay:1,k:0,cells:o.cells,clusters:this.f.clusters});Sim.prototype.buildCells.call(t);T.push(t)}
+  for(let i=0;i<3;i++){const t=Object.create(Sim.prototype);t.R=R;t.sh=null;t.cr=1;t.sr=0;t.f=Object.assign({},this.f,{ax:1,ay:1,k:0,cells:o.cells,clusters:this.f.clusters});Sim.prototype.buildCells.call(t);T.push(t)}
   for(const b of bs){const t=T[b.i%3],a=R()*TAU,c=cos(a),s=sin(a),rot=(x,y)=>[x*c-y*s,x*s+y*c],c0=this.cells.length,v0=V.length/6,n=t.nc;b.c0=c0;let ve=0;
    for(const k of t.cells){const S=rot(k.s[0],k.s[1]),C={i:c0+k.i,b:b.i,s:S,w:[S[0]*b.rad,S[1]*b.rad],area:k.area,x:0,y:0,fr:null};this.cells.push(C);b.cells.push(C)}
    const lim=t.verts.length;for(let q=0;q<lim;q+=6){if(t.verts[q+4]>=n)break;const p=rot(t.verts[q],t.verts[q+1]),e=rot(t.verts[q+2],t.verts[q+3]);V.push(p[0],p[1],e[0],e[1],c0+t.verts[q+4],t.verts[q+5])}
-   for(const k of t.bonds){const S=rot(k.s[0],k.s[1]),B={a:c0+k.a,b:c0+k.b,s:S,w:[S[0]*b.rad,S[1]*b.rad],L:k.L*b.rad,k:this.f.strength*(.42+.75*R())*(k.k>this.f.strength*1.2?1.5:1),br:0,open:0,str:0,v:k.v.map(q=>q+v0)};this.bonds.push(B);b.bonds.push(B)}}
+   for(const k of t.bonds){const S=rot(k.s[0],k.s[1]),B={a:c0+k.a,b:c0+k.b,s:S,w:[S[0]*b.rad,S[1]*b.rad],L:k.L*b.rad,k:this.f.strength*(.42+.75*R())*(k.k>this.f.strength*1.2?1.5:1),br:0,hl:0,open:0,str:0,v:k.v.map(q=>q+v0)};this.bonds.push(B);b.bonds.push(B)}}
   const n=this.nc=this.cells.length,nc=this.nCr=Math.min(120,510-n);this.crumbs=[];const Bv=[];
   for(let i=0;i<nc;i++){const a=R()*TAU,r=sqrt(R())*.7,s=[cos(a)*r,sin(a)*r],sz=.035+.075*R()*R(),m=3+(R()*3|0),pp=[];for(let k=0;k<m;k++){const t=(k+R()*.6)/m*TAU,q=sz*(.7+.6*R());pp.push([s[0]+cos(t)*q,s[1]+sin(t)*q])}
    for(let k=0;k<m;k++){Bv.push(V.length/6);const A=pp[k],B=pp[(k+1)%m];V.push(s[0],s[1],s[0],s[1],n+i,sz*.6,A[0],A[1],s[0],s[1],n+i,0,B[0],B[1],s[0],s[1],n+i,0)}
@@ -106,6 +106,9 @@ class Bag extends Sim{
   this.verts=new Float32Array(V);this.brk=new Float32Array(V.length/6);for(const q of Bv)this.brk.fill(1,q,q+3);this.brkDirty=true;this.b0=1e9;this.b1=0;this.nAll=n+nc;this.cellTex=new Float32Array(512*3*4);
   this.adj=this.cells.map(()=>[]);for(const b of this.bonds){this.adj[b.a].push(b);this.adj[b.b].push(b)}
  }
+ anchor(F){const b=this.bs[this.cells[F.cells[0]].b],p=this.mapB(b,F.rc[0]/b.rad,F.rc[1]/b.rad);F.ax=p[0];F.ay=p[1];F.aa=b.a}
+ // 冰沙袋：碎冰先铺满一袋，果子埋在里面；c 是染色深浅
+ fill(){if(this.kind!==1)return;const B=ITEMS[this.id].goo.base,h=B===undefined?.075:B,R=this.R,a=R()*6,b=R()*6;if(!h)return;let v=0;for(let q=0;q<GG*GG;q++){const x=(q%GG+.5)/GG*2-1,y=((q/GG|0)+.5)/GG*2-1,w=wall(x,y);if(w>WR+.005)continue;const g=h*clamp((WR+.02-Math.max(w,Math.hypot(x,y)*.84))/.07,.35,1)*(1+.22*sin(x*7+a)*cos(y*6+b)+.12*sin(x*15+y*11+b));this.q_g[q]=g;this.q_c[q]=0;v+=g}this.vol+=v;this.volMax+=v;this.volB=v;this.pj0=0;this.pj1=GG-1;this.gk=1;this.hide=new Float32Array(GB*GB)}
  angOf(c){return this.bs[c.b].a}
  scaleOf(c){return this.bs[c.b].rad}
  mapB(b,sx,sy){const r=sqrt(sx*sx+sy*sy);let u=Math.atan2(sy,sx)/TAU*NB;u-=Math.floor(u/NB)*NB;const i=u|0,f=u-i,e=b.i*NB,p=e+i%NB,q=e+(i+1)%NB;return[b.x+r*(this.X[p]*(1-f)+this.X[q]*f-b.x),b.y+r*(this.Y[p]*(1-f)+this.Y[q]*f-b.y)]}
@@ -123,11 +126,14 @@ class Bag extends Sim{
  spread(dt){ // 碎片互相让开：只看同格的
   const L=this.frags,G=this.sg||(this.sg=new Map());G.clear();for(const A of L){if(A.loose<.1)continue;const k=((A.x+1)*9|0)*20+((A.y+1)*9|0);let l=G.get(k);if(!l)G.set(k,l=[]);if(l.length<9)l.push(A)}
   for(const l of G.values())for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){const A=l[i],B=l[j],X=B.x-A.x,Y=B.y-A.y,m=(A.r+B.r)*.8,d2=X*X+Y*Y;if(d2>m*m||d2<1e-9)continue;const d=sqrt(d2),p=(m-d)*.06;A.x-=X/d*p;A.y-=Y/d*p;B.x+=X/d*p;B.y+=Y/d*p}}
- goo(dt){super.goo(dt);let M=this.wm;if(!M){M=[];for(let q=0;q<GG*GG;q++)if(wall((q%GG+.5)/GG*2-1,((q/GG|0)+.5)/GG*2-1)>WR+.012)M.push(q);M=this.wm=Uint16Array.from(M)}const g=this.q_g;for(let i=0;i<M.length;i++)g[M[i]]=0} // 汁水不漫过封边
- ooze(dt){this.res*=exp(-dt*1.1);const R=this.R,per=this.volMax/this.nb;for(const b of this.bs){if(!b.pop||b.juice<=.02)continue;b.j*=exp(-dt*2.2);const am=Math.min(b.juice,dt*((b.press||0)*.85+b.j*.35));if(am<1e-4)continue;b.juice-=am;const k=b.bonds[R()*b.bonds.length|0],q=k.br?k.s:[b.hx,b.hy],p=this.mapB(b,q[0],q[1]);this.deposit(p[0],p[1],am*per,.034,R())}}
- cover(){const Hb=this.Hb,H=this.f.H/this.f.ax,bX=this.bvx,bY=this.bvy,bD=this.bD;Hb.fill(0);for(let q=0;q<GB*GB;q++){bX[q]*=.85;bY[q]*=.85;bD[q]=0}
+ goo(dt){super.goo(dt);let M=this.wm;if(!M){M=[];for(let q=0;q<GG*GG;q++)if(wall((q%GG+.5)/GG*2-1,((q/GG|0)+.5)/GG*2-1)>WR+.012)M.push(q);M=this.wm=Uint16Array.from(M)}const g=this.q_g;for(let i=0;i<M.length;i++)g[M[i]]=0;if(this.kind===1)this.stir(dt)}
+ // 揉到哪里，颜色就往哪里化开；爆开的果子慢慢混进冰里
+ stir(dt){const c=this.q_c,g=this.q_g;for(const f of this.fs){const r=.17,i0=Math.max(1,((f.x-r)*.5+.5)*GG|0),i1=Math.min(GG-2,((f.x+r)*.5+.5)*GG|0),j0=Math.max(1,((f.y-r)*.5+.5)*GG|0),j1=Math.min(GG-2,((f.y+r)*.5+.5)*GG|0),k=Math.min(.22,dt*(3+16*Math.min(2,this.speed))*f.F*.25);for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const q=j*GG+i;c[q]+=((c[q-1]+c[q+1]+c[q-GG]+c[q+GG])*.25-c[q])*k*4*(g[q]>1e-4?1:0)}}
+  for(const b of this.bs)if(b.pop&&b.press>.05){const n=6;for(let z=0;z<n;z++){const t=this.R()*TAU,r=this.rAt(b,t)*sqrt(this.R())*1.12,i=((b.x+cos(t)*r)*.5+.5)*GG|0,j=((b.y+sin(t)*r)*.5+.5)*GG|0;if(i>1&&j>1&&i<GG-2&&j<GG-2)for(const q of[j*GG+i,j*GG+i+1,j*GG+GG+i,j*GG+i-1,j*GG-GG+i])c[q]=Math.min(1,c[q]+.10*b.press)}}} // 汁水不漫过封边
+ ooze(dt){this.res*=exp(-dt*1.1);const R=this.R,per=(this.volMax-(this.volB||0))/this.nb;for(const b of this.bs){if(!b.pop||b.juice<=.02)continue;b.j*=exp(-dt*2.2);const am=Math.min(b.juice,dt*((b.press||0)*.85+b.j*.35));if(am<1e-4)continue;b.juice-=am;const k=b.bonds[R()*b.bonds.length|0],q=k.br?k.s:[b.hx,b.hy],p=this.mapB(b,q[0],q[1]);this.deposit(p[0],p[1],am*per,this.kind===1?.06:.034,this.kind===1?1:R())}}
+ cover(){const Hb=this.Hb,H=this.f.H/this.f.ax,bX=this.bvx,bY=this.bvy,bD=this.bD,hd=this.hide;Hb.fill(0);if(hd)hd.fill(0);for(let q=0;q<GB*GB;q++){bX[q]*=.85;bY[q]*=.85;bD[q]=0}
   for(const b of this.bs){this.table(b);const m=b.rmax,x0=Math.max(0,Math.ceil(((b.x-m)*.5+.5)*GB-.5)),x1=Math.min(GB-1,((b.x+m)*.5+.5)*GB-.5|0),y0=Math.max(0,Math.ceil(((b.y-m)*.5+.5)*GB-.5)),y1=Math.min(GB-1,((b.y+m)*.5+.5)*GB-.5|0),he=b.he,hp=b.hp,hc=1+he[NB]+hp[NB];
-   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=(x+.5)/GB*2-1-b.x,dy=(y+.5)/GB*2-1-b.y,d2=dx*dx+dy*dy;if(d2>m*m)continue;const t=Math.atan2(dy,dx),r=sqrt(d2)/this.rAt(b,t);if(r>=1)continue;const k=(this.uAt(b,t)+.5|0)%NB,h=H*b.rad*sqrt(1-r*r)*Math.max(.2,b.m*mix(hc,1+he[k]+hp[k],Math.min(1,r/.7))),q=y*GB+x;if(h>Hb[q]){Hb[q]=h;bX[q]=b.vx-b.w*.35*dy;bY[q]=b.vy+b.w*.35*dx;bD[q]=b.pop}}}}
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=(x+.5)/GB*2-1-b.x,dy=(y+.5)/GB*2-1-b.y,d2=dx*dx+dy*dy;if(d2>m*m)continue;const t=Math.atan2(dy,dx),r=sqrt(d2)/this.rAt(b,t);if(r>=1)continue;const k=(this.uAt(b,t)+.5|0)%NB,h=H*b.rad*sqrt(1-r*r)*Math.max(.2,b.m*mix(hc,1+he[k]+hp[k],Math.min(1,r/.7))),q=y*GB+x;if(h>Hb[q]){Hb[q]=h;bX[q]=b.vx-b.w*.35*dy;bY[q]=b.vy+b.w*.35*dx;bD[q]=b.pop;if(hd)hd[q]=b.pop?1-.95*Math.min(1,b.mash*1.25):1}}}}
  pack(){
   const T=this.btx;for(const b of this.bs){const e=b.i*32*4,o=b.i*NB;for(let k=0;k<NB;k++){T[e+k*4]=this.X[o+k]-b.x;T[e+k*4+1]=this.Y[o+k]-b.y;T[e+k*4+2]=b.m*(1+b.he[k]+b.hp[k])}
    let z=e+NB*4;T[z]=b.x;T[z+1]=b.y;T[z+2]=b.m*(1+b.he[NB]+b.hp[NB]);T[z+3]=b.rad;z+=4;T[z]=b.v;T[z+1]=b.tint;T[z+2]=b.pop?.12+.88*b.mash:0;T[z+3]=0;z+=4;T[z]=b.q[0];T[z+1]=b.q[1];T[z+2]=b.q[2];T[z+3]=b.q[3]}
