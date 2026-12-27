@@ -1,0 +1,18 @@
+Object.assign(STOCK,{
+slush:{
+  name:'一袋蓝莓冰沙',
+  bag:{count:10,size:[.150,.195],
+       firm:.42,soft:.17,yield:[.10,.050],
+       squash:1.70,burst:.18,
+       rubTime:[.012,.075],squeeze:[.05,.13],chainGap:.055,
+       slip:4.5,roll:.7,
+       variants:4,cells:26,candy:[.20,.16,.42]},
+  shape:{ax:.172,ay:.172,taper:0,rot:0,height:.150},
+  shell:{thick:.010,cells:26,strength:.75,clusters:7,snapAt:.54,inner:[.52,.40,.66],rim:.026,uv:[1,1,0,0],bright:1.0,bump:.008,rough:.42,gloss:.30},
+  flesh:{hold:.15,mul:[.80,.42,1.15],add:[0,0,0],bump:.026},
+  goo:{type:'slush',thick:1.1,amount:300,tint:[.95,1,1.04],tint2:[.42,.12,.40],wet:[.80,.65,.95],thin:[.8,.7,.9],strand:[.05,.02,.06]},
+  grain:'any',
+  sound:{set:'wax',pitch:1.05},
+  again:'再来一袋',
+  hint:['划一下，冰沙会留沟','按一颗蓝莓，紫色会染开','两根手指往中间挤，搅成紫冰沙']}
+});

@@ -1,29 +1,93 @@
 #!/bin/sh
-# 没有 Python 也没有 Node 时用这个（Mac / Linux 自带的 sh）。
-# sh build.sh --project 作品文件夹 --out 成品.html [--with "yangmei orange egg"]
+# POSIX sh，无 Python、Node 时也能生成离线网页。
 set -eu
-ROOT=$(cd "$(dirname "$0")/.." && pwd); T="$ROOT/template"; PROJECT=; OUT=; WITH=
-while [ $# -gt 1 ]; do case "$1" in --project) PROJECT=$2;; --out) OUT=$2;; --with) WITH=$(echo "$2" | tr ',' ' ');; esac; shift 2; done
-die(){ echo "没做成：$1" >&2; exit 1; }
-[ -n "$OUT" ] || die "要给 --out 成品.html"; [ -n "$PROJECT$WITH" ] || die "要给 --project 作品文件夹，或者 --with 现成款"
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT; H="$TMP/out.html"
-cap(){ case $1 in skin) echo Skin;; flesh) echo Flesh;; goo) echo Goo;; esac; }
-uri(){ case $(head -c 4 "$1" | od -An -tx1 | tr -d ' \n') in 89504e47) m=image/png;; ffd8*) m=image/jpeg;; 52494646) m=image/webp;; *) die "这个文件不是 png / jpg / webp 图片：$1";; esac; printf '"data:%s;base64,' "$m"; base64 < "$1" | tr -d '\n\r'; printf '"'; }
-js(){ printf '<script>'; sed 's#</script#<\\/script#g' "$1"; printf '</script>\n'; }
-sed '/<!--SCRIPTS-->/,$d' "$T/index.html" > "$H"; IDS=; PREP=; SEP=
-printf '<script>window.ASSETS={' >> "$H"
-if [ -n "$PROJECT" ]; then
-  [ -f "$PROJECT/items.js" ] || die "缺少 $PROJECT/items.js"; [ -d "$PROJECT/images" ] || die "缺少图片文件夹 $PROJECT/images"
-  for f in "$PROJECT"/images/*_skin.*; do [ -f "$f" ] || die "images 里没有 名字_skin 这张图"; b=$(basename "$f"); i=${b%_skin.*}; grep -Eq "(^|[^A-Za-z0-9_])$i *: *\{" "$PROJECT/items.js" || die "items.js 里没有 $i 这一款"; IDS="$IDS $i"
-    for p in skin flesh goo; do g=; for e in png jpg jpeg webp PNG JPG JPEG WEBP; do [ -f "$PROJECT/images/${i}_$p.$e" ] && g="$PROJECT/images/${i}_$p.$e" && break; done; [ -n "$g" ] || die "还缺图：${i}_$p"
-      if command -v sips >/dev/null 2>&1 && sips -Z 1024 -s format jpeg -s formatOptions 88 "$g" --out "$TMP/s.jpg" >/dev/null 2>&1; then g="$TMP/s.jpg"; fi
-      k="$i$(cap $p)"; { printf '%s"%s":' "$SEP" "$k"; uri "$g"; } >> "$H"; SEP=,; PREP="$PREP${PREP:+,}\"$k\""; done; done
+T=$(cd "$(dirname "$0")/../template" && pwd)
+DIR=$(cd "$(dirname "$0")" && pwd)
+project='' image='' name='' id=toy feel=syrup stock='' out='' target=web
+fail(){ echo "没做成 $*" >&2; exit 1; }
+while [ "$#" -gt 0 ]; do
+ [ "$#" -ge 2 ] || fail '参数缺值'
+ case "$1" in
+ --project) project=$2;; --image) image=$2;; --name) name=$2;; --id) id=$2;;
+ --feel) feel=$2;; --with) stock=$2;; --out) out=$2;; --target) target=$2;; *) fail "参数不认识 $1";;
+ esac
+ shift 2
+done
+[ -n "$out" ] || fail '缺少 --out'
+if [ "$target" != web ];then
+ py=$(command -v python3 || command -v python || true);[ -n "$py" ] || fail '平台包需要现有 Python 3'
+ set -- --out "$out" --target "$target" --with "$stock"
+ if [ -n "$project" ];then set -- "$@" --project "$project";fi
+ if [ -n "$image" ];then set -- "$@" --image "$image" --name "$name" --feel "$feel" --id "$id";fi
+ exec "$py" "$DIR/build.py" "$@"
 fi
-S=; for i in $WITH; do [ -f "$T/images/${i}_skin.jpg" ] || die "没有这款现成的：$i"; S="$S${S:+,}\"$i\""; case " $IDS " in *" $i "*) continue;; esac; for p in skin flesh goo; do { printf '%s"%s":' "$SEP" "$i$(cap $p)"; uri "$T/images/${i}_$p.jpg"; } >> "$H"; SEP=,; done; done
-for n in desk bag; do { printf ',"%s":' $n; uri "$T/images/$n.jpg"; } >> "$H"; done
-printf '};window.PREP=[%s];</script>\n' "$PREP" >> "$H"; js "$T/js/sounds.js" >> "$H"
-if [ -n "$PROJECT" ]; then js "$PROJECT/items.js" >> "$H"; else printf '<script>window.ITEMS={};</script>\n' >> "$H"; fi
-printf '<script>window.__mine=window.ITEMS;</script>\n' >> "$H"; js "$T/js/items.js" >> "$H"
-printf "<script>(function(){var o={},m=window.__mine,s=window.ITEMS;for(var k in m)o[k]=m[k];[%s].forEach(function(k){if(!o[k])o[k]=s[k]});window.ITEMS=o;document.title='脆皮捏捏乐 · '+Object.keys(o).map(function(k){return o[k].name}).join('、')})();</script>\n" "$S" >> "$H"
-for n in sim bag render prep sound main; do js "$T/js/$n.js" >> "$H"; done
-printf '</body></html>\n' >> "$H"; mkdir -p "$(dirname "$OUT")"; cp "$H" "$OUT"; echo "做好了：$OUT（$(($(wc -c < "$OUT")/1000)) KB，款式：$IDS $WITH）"
+case "$out" in *.html|*.htm) ;; *) fail '请给 .html 路径';; esac
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/index" "$tmp/pre" "$tmp/stock"; rmdir "$tmp"' EXIT
+tab="$tmp/index"
+quote(){ printf %s "$1" | sed 's/\\/\\\\/g;s/"/\\"/g;s#</script#<\\/script#g'; }
+asset(){
+ file=$2;[ -f "$file" ] || fail "缺少 $file"
+ case "$(head -c 4 "$file"|od -An -tx1|tr -d ' \n\r')" in
+  89504e47) mime=png;; ffd8*) mime=jpeg;; 52494646) mime=webp;; *) fail "损坏的图 $file";;
+ esac
+ printf 'window.PICTURES["%s"]="data:image/%s;base64,' "$1" "$mime"
+ base64 < "$file"|tr -d '\r\n'
+ printf '";\n'
+}
+safe(){ printf %s "$1" |grep -Eq '^[a-z][a-z0-9_]{0,40}$' || fail '款号不合法'; }
+[ -n "$project$image$stock" ] || fail '缺少作品目录、单图或现成款'
+{
+ sed '/<!--STYLE-->/,$d' "$T/index.html"
+ printf '<style>\n';cat "$T/style.css";printf '</style>\n'
+ sed -n '/<!--STYLE-->/,/<!--SCRIPTS-->/{/<!--STYLE-->/d;/<!--SCRIPTS-->/d;p;}' "$T/index.html"
+ printf '<script>window.ITEMS={};window.STOCK={};window.RECIPE=null;window.PICTURES={};window.SAMPLE_BYTES={};\n'
+ for key in desk bag neutral;do asset "$key" "$T/images/$key.jpg";done
+ if [ -n "$image" ];then
+  [ -z "$project" ] || fail '目录和单图二选一'
+  safe "$id";safe "$feel";[ -n "$name" ] || name=$(basename "$image")
+  printf 'window.RECIPE=[{"name":"%s","id":"%s","feel":"%s"}];\n' "$(quote "$name")" "$id" "$feel"
+  asset "${id}_skin" "$image"
+ fi
+ if [ -n "$project" ];then
+  [ -d "$project/images" ] || fail '缺少 images'
+  if [ -f "$project/recipe.json" ];then
+   printf 'window.RECIPE=';sed 's#</script#<\\/script#g' "$project/recipe.json";printf ';\n'
+  else
+   [ -f "$project/items.js" ] || fail '缺少 recipe.json 或 items.js'
+   sed 's#</script#<\\/script#g' "$project/items.js";printf ';\n'
+  fi
+  count=0
+  for f in "$project"/images/*;do
+   [ -f "$f" ] || continue
+   file=$(basename "$f");key=${file%.*}
+   printf %s "$key"|grep -Eq '^[a-zA-Z_][a-zA-Z0-9_]*_(skin|flesh|goo)$' || continue
+   case "$key" in *_skin) count=$((count+1));;esac
+   asset "$key" "$f"
+  done
+  [ "$count" -gt 0 ] || fail '缺少外皮图'
+ fi
+ # 仅允许字典内的英文库存名。
+ stock=$(printf %s "$stock"|sed 's/，/ /g;s/,/ /g')
+ set -f
+ for s in $stock;do
+  safe "$s";[ -f "$T/stock/$s.js" ]||fail "没有现成款 $s"
+  cat "$T/stock/$s.js"
+  printf 'if(!window.PICTURES["%s_skin"]){\n' "$s"
+  for k in skin flesh goo;do asset "${s}_$k" "$T/images/${s}_$k.jpg";done
+  printf '}\n'
+ done
+ set +f
+ for f in "$T"/audio/*.mp3;do
+  printf 'window.SAMPLE_BYTES["%s"]="' "$(basename "$f" .mp3)"
+  base64 < "$f"|tr -d '\r\n';printf '";\n'
+ done
+ printf 'window.inlineClip=n=>"data:audio/mpeg;base64,"+SAMPLE_BYTES[n];\n</script>\n'
+ for mod in $(tr -d '\r' < "$T/common.txt") web $(tr -d '\r' < "$T/browser.txt");do
+  printf '<script>\n';sed 's#</script#<\\/script#g' "$T/js/$mod.js";printf '\n</script>\n'
+ done
+ printf '</body></html>\n'
+} > "$tab"
+mkdir -p "$(dirname "$out")"
+cp "$tab" "$out"
+echo "已生成离线网页 $out"

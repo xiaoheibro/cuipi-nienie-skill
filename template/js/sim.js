@@ -1,6 +1,28 @@
+/* MIT License
+
+Copyright (c) 2026 小黑AGI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ */
 /* 物理：软体网格 + 壳的断键 + 碎片刚体 + 稠流心 + 拉丝。坐标系 [-1,1]，y 向上 */
 (function(){
-const NL0=29, NLS=37, GS=192, SR=1.15, GB=64, GG=128, TAU=Math.PI*2;
+const NL0=29, NLS=((ITEMS[CURRENT].performance||{}).grid||37), GS=192, SR=1.15, GB=64, GG=128, TAU=Math.PI*2;
 const clamp=(x,a,b)=>x<a?a:x>b?b:x, mix=(a,b,t)=>a+(b-a)*t;
 const FRUITS={};for(const k in ITEMS){const t=ITEMS[k],a=t.shape,b=t.shell;if(a.from==='image'){a.ax=a.ay=a.size||.68;a.taper=a.rot=0}const g=t.goo.type||'';FRUITS[k]={type:/slush|冰沙/.test(g)?1:/soda|汽水/.test(g)?2:0,back:t.flesh.back===undefined?.5:t.flesh.back,name:t.name,ax:a.ax,ay:a.ay,k:a.taper||0,rot:a.rot||0,H:a.height,th:b.thick,cells:b.cells,clusters:b.clusters,strength:b.strength,snapAt:b.snapAt,visc:t.goo.thick,amount:t.goo.amount,hold:t.flesh.hold,grain:t.grain,hint:t.hint}}
 function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -49,7 +71,8 @@ class Sim{
   const n=this.nc=pts.length;const cells=this.cells=[];const bondMap=new Map();this.bonds=[];
   const disc=[];if(sh)for(const[x,y]of[[-1.1,-1.1],[1.1,-1.1],[1.1,1.1],[-1.1,1.1]])disc.push({x,y,n:-1});else for(let i=0;i<72;i++){const a=i/72*TAU;disc.push({x:Math.cos(a),y:Math.sin(a),n:-1})}
   // 外形从图里来：每片真正落在轮廓里的面积和重心，按格子数出来
-  let sa=null;if(sh){sa=pts.map(()=>[0,0,0]);const e=2*SR/GS,B=new Map(),K=12,key=(a,b)=>a*64+b;pts.forEach((p,i)=>{const k=key((p[0]+1.2)*K/2.4|0,(p[1]+1.2)*K/2.4|0);B.has(k)?B.get(k).push(i):B.set(k,[i])});for(let j=1;j<GS;j+=2)for(let i=1;i<GS;i+=2){if(sh.d[j*GS+i]<=0)continue;const x=(i+.5)*e-SR,y=(j+.5)*e-SR,I=(x+1.2)*K/2.4|0,J=(y+1.2)*K/2.4|0;let bd=9,b=-1;for(let r=1;r<4&&(b<0||r<3);r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){const l=B.get(key(I+a,J+c));if(l)for(const k of l){const d=(pts[k][0]-x)**2+(pts[k][1]-y)**2;if(d<bd){bd=d;b=k}}}if(b>=0){const s=sa[b];s[0]+=x;s[1]+=y;s[2]++}}for(const s of sa){s[0]/=s[2]||1;s[1]/=s[2]||1;s[2]*=e*e*4}}
+  const index=sh&&ITEMS[this.id]&&ITEMS[this.id].layers?(this.cellAt=new Uint16Array(GS*GS/4)):null;
+  let sa=null;if(sh){sa=pts.map(()=>[0,0,0]);const e=2*SR/GS,B=new Map(),K=12,key=(a,b)=>a*64+b;pts.forEach((p,i)=>{const k=key((p[0]+1.2)*K/2.4|0,(p[1]+1.2)*K/2.4|0);B.has(k)?B.get(k).push(i):B.set(k,[i])});for(let j=1;j<GS;j+=2)for(let i=1;i<GS;i+=2){if(sh.d[j*GS+i]<=0)continue;const x=(i+.5)*e-SR,y=(j+.5)*e-SR,I=(x+1.2)*K/2.4|0,J=(y+1.2)*K/2.4|0;let bd=9,b=-1;for(let r=1;r<4&&(b<0||r<3);r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){const l=B.get(key(I+a,J+c));if(l)for(const k of l){const d=(pts[k][0]-x)**2+(pts[k][1]-y)**2;if(d<bd){bd=d;b=k}}}if(b>=0){if(index)index[(j>>1)*(GS>>1)+(i>>1)]=b+1;const s=sa[b];s[0]+=x;s[1]+=y;s[2]++}}for(const s of sa){s[0]/=s[2]||1;s[1]/=s[2]||1;s[2]*=e*e*4}}
   for(let i=0;i<n;i++){let poly=disc;const[p,q]=pts[i];
    const near=[];for(let j=0;j<n;j++){const a=pts[j][0]-p,b=pts[j][1]-q,e=a*a+b*b;if(j!==i&&(sh||e<.5))near.push([e,j])}near.sort((a,b)=>a[0]-b[0]);let far=9;
    for(const[dd,j]of near){if(dd>far)break;const dx=pts[j][0]-p,dy=pts[j][1]-q;
@@ -128,14 +151,14 @@ class Sim{
    const ox=f.x,oy=f.y,s=1-Math.exp(-dt*95);f.x+=(f.tx-f.x)*s;f.y+=(f.ty-f.y)*s;
    f.vx=mix(f.vx,(f.x-ox)/dt,.3);f.vy=mix(f.vy,(f.y-oy)/dt,.3);const sp=Math.hypot(f.vx,f.vy);f.kick=Math.max(0,f.kick-dt*9);
    if(f.on||f.hold>0){if(!f.on)f.hold-=dt;
-    if(f.arm){f.F+=dt*3.8;if(!f.st0&&f.F>f.lim*.72){f.st0=1;this.events.push({t:'strain'})}
+    if(this.charge&&!this.popped)this.charge(f,dt);else if(f.arm){f.F+=dt*3.8;if(!f.st0&&f.F>f.lim*.72){f.st0=1;this.events.push({t:'strain'})}
      if(Math.hypot(f.x-f.ox0,f.y-f.oy0)>.07)f.arm=0;else if(f.F>=f.lim){f.arm=0;f.kick=1;f.F+=.22;f.t=Math.max(f.t,.12);this.snap(f)}}
     else{const goal=.66+.55*(1-Math.exp(-Math.max(0,f.t-.12)*1.9))+Math.min(.2,sp*.08);f.F+=(goal-f.F)*(1-Math.exp(-dt*(f.F>goal?5:26)))}}
    else{f.F-=dt*7;if(f.F<=0){this.release(f);this.fingers.delete(id);continue}}
    act=Math.max(act,f.F);spd=Math.max(spd,sp)}
   fs.length=0;for(const f of this.fingers.values())fs.push(f);
   this.speed=mix(this.speed,spd,.134);this.act=act;if(fs.length)this.busyT=this.time;
-  if(fs.length){const f=fs[0];this.trv+=spd*dt;this.kx+=f.vx*dt;this.ky+=f.vy*dt}if(this.kind===2){this.gas+=dt*(Math.min(1,this.broken/40)*.16*(1-this.gas)-Math.min(this.gas,1)*act*.9*(fs.length?1:0));this.gas=clamp(this.gas,0,1)}
+  if(fs.length){const f=fs[0];this.trv+=spd*dt;this.kx+=f.vx*dt;this.ky+=f.vy*dt}if(this.fizz)this.fizz(dt);else if(this.kind===2){this.gas+=dt*(Math.min(1,this.broken/40)*.16*(1-this.gas)-Math.min(this.gas,1)*act*.9*(fs.length?1:0));this.gas=clamp(this.gas,0,1)}
   this.soft(dt);this.fract(dt);
   if(this.tick++&1){this.raster();this.rk=1}else{this.goo(dt*2);this.doStrands(dt*2)}
   this.fragStep(dt)
@@ -154,6 +177,13 @@ class Sim{
   this.tB=new Float32Array(m*4);this.tA=new Float32Array(m);this.tJ=new Float32Array(m).fill(1);this.tD=new Float32Array(m);this.nm=new Float32Array(n);this.fx=new Float32Array(n);this.fy=new Float32Array(n);this.jw=new Float32Array(n);
   for(let t=0;t<m;t++){const[a,b,c]=[T[t*3],T[t*3+1],T[t*3+2]],x=this.n_rx,y=this.n_ry,p=x[b]-x[a],q=x[c]-x[a],r=y[b]-y[a],s=y[c]-y[a],D=p*s-q*r;
    this.tB.set([s/D,-q/D,-r/D,p/D],t*4);this.tA[t]=Math.abs(D)/2;for(const k of[a,b,c])this.nm[k]+=Math.abs(D)/6}
+  const adjacent=[];
+  for(let j=1;j<NL-1;j++)for(let i=1;i<NL-1;i++){
+   const q=j*NL+i;if(!In[q])continue;
+   const near=[q-1,q+1,q-NL,q+NL].filter(k=>In[k]);
+   if(near.length)adjacent.push(q,near.length,...near);
+  }
+  this.neighbors=Uint16Array.from(adjacent);
   this.tB0=this.tB.slice();this.tE=new Float32Array(m);this.tS=new Float32Array(m);
   {const k=[...Array(6)].map(()=>[this.R()*7-3.5,this.R()*7-3.5,this.R()*6.3]);for(let t=0;t<m;t++){const q=T[t*3],x=sx(q%NL),y=sx(q/NL|0);let v=0;for(const c of k)v+=Math.sin(c[0]*x+c[1]*y+c[2]);this.tS[t]=clamp(1+v*.38,.25,2.1)}} // 每一颗软硬分布都不同
 
@@ -181,9 +211,9 @@ class Sim{
    const act=Math.min(1,fmax*1.4)*crp,Y1=mix(.9,this.f.hold*(1-.18*dd),soft),Y2=.15-.05*dd;let d2=de*Math.exp(-dt*act*soft*(1.6+4.1*dd)*hv),m2=me;
    if(m2<-.02&&J>1.02)m2*=Math.exp(-dt*act*2.6*dd);if(m2>0)m2*=Math.exp(-dt*act*.25*dd);
    d2=Math.min(d2,Y1);m2=clamp(m2,J<.62?-.9:-Y2*1.4,Y2*2.2);
-   m2-=dt*w*(.30+.62*dd)*hv*clamp((1.95-J)/.9,0,1);
-   {const o1=this.tE[t],tg=.20*Math.min(1,w)*(.3+.7*dd),n1=o1+(tg-o1)*(1-Math.exp(-dt*(tg>o1?9:20)));this.tE[t]=n1;m2-=n1-o1} // 只在按着时摊开的那一份，松手弹回 // 往下压：这里要变薄、往外摊
-   const ep=dt*w*(.30+.62*dd)*hv*clamp((1.95-J)/.9,0,1)*soft*1.35;
+   m2-=dt*w*(.30+.62*dd)*hv*clamp(((this.maxArea||1.95)-J)/.9,0,1);
+   {const o1=this.tE[t],tg=(this.tempSpread||.20)*Math.min(1,w)*(.3+.7*dd),n1=o1+(tg-o1)*(1-Math.exp(-dt*(tg>o1?9:20)));this.tE[t]=n1;m2-=n1-o1} // 只在按着时摊开的那一份，松手弹回 // 往下压：这里要变薄、往外摊
+   const ep=dt*w*(.30+.62*dd)*hv*clamp(((this.maxArea||1.95)-J)/.9,0,1)*soft*1.35;
    const k1=Math.exp(m2+d2-e1),k2=Math.exp(m2-d2-e2);if(Math.abs(k1-1)+Math.abs(k2-1)+ep<1e-6)continue;
    let vxx=c12,vyy=l1-c11;if(Math.abs(vxx)+Math.abs(vyy)<1e-7){vxx=c11>=c22?1:0;vyy=c11>=c22?0:1}const L=Math.hypot(vxx,vyy);vxx/=L;vyy/=L;
    const g11=k1*vxx*vxx+k2*vyy*vyy,g12=(k1-k2)*vxx*vyy,g22=k1*vyy*vyy+k2*vxx*vxx,b0=tB[o],b1=tB[o+1],b2=tB[o+2],b3=tB[o+3];
@@ -207,7 +237,15 @@ class Sim{
     const sp=Math.sqrt(VX*VX+VY*VY);if(sp>6){VX*=6/sp;VY*=6/sp}
     vx[q]=VX;vy[q]=VY;dx[q]+=VX*h;dy[q]+=VY*h}
  }
- damp1(iv){const NL=this.NL;const {n_vx:vx,n_vy:vy,inn}=this;for(let j=1;j<NL-1;j++)for(let i=1;i<NL-1;i++){const q=j*NL+i;if(!inn[q])continue;let c=0,X=0,Y=0;for(const o of[q-1,q+1,q-NL,q+NL])if(inn[o]){c++;X+=vx[o];Y+=vy[o]}if(c){vx[q]+=(X/c-vx[q])*iv;vy[q]+=(Y/c-vy[q])*iv}}
+ // 拓扑固定，预存上面同一张网格的四邻接表。维持原来逐行、左右上下、原位写回的次序。
+ damp1(iv){
+  const vx=this.n_vx,vy=this.n_vy,A=this.neighbors;
+  for(let i=0;i<A.length;){
+   const q=A[i++],c=A[i++],end=i+c;
+   let X=0,Y=0;
+   while(i<end){const o=A[i++];X+=vx[o];Y+=vy[o]}
+   vx[q]+=(X/c-vx[q])*iv;vy[q]+=(Y/c-vy[q])*iv;
+  }
  }
  soft(dt){
   const NL=this.NL,{n_dx:dx,n_dy:dy,n_vx:vx,n_vy:vy,n_e:e,n_mu:mu,n_D:D,n_rx:rx,n_ry:ry,n_t1:t1,tri,tB,tA,tD,tJ,nm,fx,fy,inn}=this,n=NL*NL,m=this.nt,fs=this.fs;
@@ -221,7 +259,12 @@ class Sim{
   const crp=Math.min(1.2,Math.pow(.135/this.f.hold,1.6));
   // 塑性：把超出的应变记成新形状
   this.plastic(dt,fs,fmax,crp);
-  let sx=0,sy=0,sm=0;for(let q=0;q<n;q++)if(inn[q]){sx+=nm[q]*(rx[q]+dx[q]);sy+=nm[q]*(ry[q]+dy[q]);sm+=nm[q]}this.cx=sx/sm;this.cy=sy/sm;const kc0=fs.length?16:24,gx=-this.cx*kc0,gy=-this.cy*kc0;this.recover(dt);
+  let sx=0,sy=0,sm=0;for(let q=0;q<n;q++)if(inn[q]){sx+=nm[q]*(rx[q]+dx[q]);sy+=nm[q]*(ry[q]+dy[q]);sm+=nm[q]}this.cx=sx/sm;this.cy=sy/sm;if(this.popped&&fs.some(f=>f.on)){
+    const k=1-Math.exp(-dt*9),lim=.119;
+    this.homeX=clamp((this.homeX||0)*(1-k)+this.cx*k,-lim,lim);
+    this.homeY=clamp((this.homeY||0)*(1-k)+this.cy*k,-lim,lim);
+   }
+   const stay=this.item?this.item.flesh.stay||0:0,kc0=fs.length?16:24,gx=((this.homeX||0)*stay-this.cx)*kc0,gy=((this.homeY||0)*stay-this.cy)*kc0;this.recover(dt);
   const N=Math.max(4,Math.ceil(dt/.00175)),h=dt/N,damp=Math.exp(-h*(fs.length?10:3.4)),iv=fs.length?.030:.021,BW=.755;
   // 手指对每个点的影响一帧算一次就够
   const list=this.il||(this.il=Uint16Array.from([...Array(n).keys()].filter(q=>inn[q]))),nq=list.length,GA=this.GA||(this.GA=new Float32Array(n)),GU=this.GU||(this.GU=new Float32Array(n)),GV=this.GV||(this.GV=new Float32Array(n)),gr=this.sh?11:13;GA.fill(0);GU.fill(0);GV.fill(0);
@@ -233,7 +276,8 @@ class Sim{
   for(const[q,r]of this.ghost){const s0=(q%NL/(NL-1)*2-1)*SR/r,s1=((q/NL|0)/(NL-1)*2-1)*SR/r,a=.93,b=2*a-r;for(const A of[dx,dy,vx,vy])A[q]=2*this.lat(A,s0*a,s1*a)-this.lat(A,s0*b,s1*b)}
   if(this.gh)for(const[q,I,W]of this.gh){let a=0,b=0,c=0,d=0;for(let i=0;i<I.length;i++){const k=I[i],w=W[i];a+=dx[k]*w;b+=dy[k]*w;c+=vx[k]*w;d+=vy[k]*w}dx[q]=a;dy[q]=b;vx[q]=c;vy[q]=d}
   // 厚度、手指下的浅窝、揉烂程度
-  const M=this.n_M,jw=this.jw;M.fill(0);jw.fill(0);for(let t=0;t<m;t++){const v=1/clamp(tJ[t],.42,3)-1;for(let k=0;k<3;k++){const q=tri[t*3+k];M[q]+=v*tA[t];jw[q]+=tA[t]}}for(let q=0;q<n;q++)if(jw[q])M[q]/=jw[q];for(const[q,r]of this.ghost){const s0=(q%NL/(NL-1)*2-1)*SR/r,s1=((q/NL|0)/(NL-1)*2-1)*SR/r;M[q]=this.lat(M,s0*.92,s1*.92)}
+  const M=this.n_M,jw=this.jw;M.fill(0);if(!this.weightsReady){jw.fill(0);for(let t=0;t<m;t++)for(let k=0;k<3;k++)jw[tri[t*3+k]]+=tA[t];this.weightsReady=true}
+  for(let t=0;t<m;t++){const v=1/clamp(tJ[t],.42,3)-1;for(let k=0;k<3;k++){const q=tri[t*3+k];M[q]+=v*tA[t]}}for(let q=0;q<n;q++)if(jw[q])M[q]/=jw[q];for(const[q,r]of this.ghost){const s0=(q%NL/(NL-1)*2-1)*SR/r,s1=((q/NL|0)/(NL-1)*2-1)*SR/r;M[q]=this.lat(M,s0*.92,s1*.92)}
   if(this.gh)for(const[q,I]of this.gh)M[q]=(M[I[0]]+M[I[Math.min(1,I.length-1)]])/2;
   for(let j=0;j<NL;j++)for(let i=0;i<NL;i++){const q=j*NL+i;t1[q]=e[i?q-1:q]+e[i<NL-1?q+1:q]+e[j?q-NL:q]+e[j<NL-1?q+NL:q]-4*e[q]}
   for(let q=0;q<n;q++){let E=e[q]+t1[q]*Math.min(.2,5*dt)-e[q]*dt*3.2;const wx=rx[q]+dx[q],wy=ry[q]+dy[q];
@@ -249,12 +293,12 @@ class Sim{
  fract(dt){const NL=this.NL;
   const fs=this.fs,nf=fs.length;if(!nf)return;let n=0,cx=0,cy=0,str=0;const R=this.R,hit=this.hitL||(this.hitL=[]),cells=this.cells,CAP=9;hit.length=0; // 一小步最多裂 9 处，剩下的下一步接着裂，不会卡一下
   for(const c of cells){const F=c.fr;if(F){const a=c.w[0]-F.rc[0],b=c.w[1]-F.rc[1],C=Math.cos(F.a),S=Math.sin(F.a);c.x=F.x+a*C-b*S;c.y=F.y+a*S+b*C}else{const s=c.sw||(c.sw=this.Si(c.w[0],c.w[1]));c.x=c.w[0]+this.lat(this.n_dx,s[0],s[1]);c.y=c.w[1]+this.lat(this.n_dy,s[0],s[1])}}
-  const B0=this.bonds,m=B0.length,off=this.bo=((this.bo||0)+97)%m;
+  if(this.broken===this.bonds.length)return;const B0=this.bonds,m=B0.length,off=this.bo=((this.bo||0)+97)%m;
   for(let z=0;z<m&&n<CAP;z++){const b=B0[(z+off)%m];if(b.br)continue;const A=cells[b.a],B=cells[b.b],x=(A.x+B.x)/2,y=(A.y+B.y)/2,l0=b.l0||(b.l0=Math.hypot(A.w[0]-B.w[0],A.w[1]-B.w[1]));const ex=A.x-B.x,ey=A.y-B.y,st=Math.abs(Math.sqrt(ex*ex+ey*ey)/l0-1);let go=0,mxl=0;
    for(let v=0;v<nf;v++){const f=fs[v],X=x-f.x,Y=y-f.y,r2=X*X+Y*Y;if(r2>1.2)continue;if(f.arm&&r2<.09){const w=f.F/f.lim*Math.exp(-r2/.022)*(.45+.55*b.k/this.f.strength);if(w>mxl)mxl=w}let load=st>.07?Math.min(.6,st-.07)*4.2*Math.exp(-r2/.30):0;
     if(!f.arm&&r2<.36){const r=Math.sqrt(r2),th=Math.atan2(Y,X);let ray=0;for(const a of f.rays){let d=Math.abs(th-a)%TAU;if(d>Math.PI)d=TAU-d;d*=r/.035;if(d<2.5)ray=Math.max(ray,Math.exp(-d*d))}
      const RR=(.085+.115*f.F)*(1+.75*ray);load+=f.F*(1.55+.5*f.kick)*Math.exp(-r2/(RR*RR))}
-    if(load>b.k){go=1;break}if(load>.3*b.k)b.k-=load*dt*.16;if(load/b.k>mxl)mxl=load/b.k}
+    if(load>b.k||(this.shell&&this.shell.scored&&b.k<.01)){go=1;break}if(load>.3*b.k)b.k-=load*dt*.16;if(load/b.k>mxl)mxl=load/b.k}
    if(!go&&mxl>.34)this.hair(b,(mxl-.26)*1.15);
    // 贴着的大片随形弯，绷过头才裂；脱开的大片是硬的，底下的馅变了形它就再碎
    if(!go){if(!A.fr)go=st>.13+b.k*.17;else if(A.fr.cells.length>3){const u=this.grid(this.bvx,GB,A.x,A.y)-this.grid(this.bvx,GB,B.x,B.y),v=this.grid(this.bvy,GB,A.x,A.y)-this.grid(this.bvy,GB,B.x,B.y);b.str+=Math.sqrt(u*u+v*v)/l0*dt;go=b.str>.20+b.k*.22}}
@@ -273,7 +317,7 @@ class Sim{
   const GX=this.GX||(this.GX=new Float32Array(NL*NL)),GY=this.GY||(this.GY=new Float32Array(NL*NL));for(let q=0;q<NL*NL;q++){GX[q]=((this.n_rx[q]+D1[q])*.5+.5)*GB-.5;GY[q]=((this.n_ry[q]+D2[q])*.5+.5)*GB-.5}
   const xs=(i)=>(i/(NL-1)*2-1)*SR,set=(P,q)=>{P[0]=GX[q];P[1]=GY[q];P[2]=xs(q%NL);P[3]=xs(q/NL|0)},put=(q0,q1,q2)=>{const A=PT[0],B=PT[1],C=PT[2];set(A,q0);set(B,q1);set(C,q2);const de=(B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]);if(Math.abs(de)<1e-6)return;
    const x0=Math.max(0,Math.ceil(Math.min(A[0],B[0],C[0]))),x1=Math.min(GB-1,Math.floor(Math.max(A[0],B[0],C[0]))),y0=Math.max(0,Math.ceil(Math.min(A[1],B[1],C[1]))),y1=Math.min(GB-1,Math.floor(Math.max(A[1],B[1],C[1])));
-   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const v=((x-A[0])*(C[1]-A[1])-(C[0]-A[0])*(y-A[1]))/de,w=((B[0]-A[0])*(y-A[1])-(x-A[0])*(B[1]-A[1]))/de,u=1-v-w;if(u<-1e-4||v<-1e-4||w<-1e-4)continue;const sx=A[2]*u+B[2]*v+C[2]*w,sy=A[3]*u+B[3]*v+C[3]*w,r=sh?1-this.shp(sh.u,sx,sy):sx*sx+sy*sy;if(r>=1||(sh&&this.sd(sx,sy)<0))continue;const q=y*GB+x,h=H*Math.sqrt(1-r)*Math.max(.16,1+nM[q0]*u+nM[q1]*v+nM[q2]*w+nE[q0]*u+nE[q1]*v+nE[q2]*w-.08*(nU[q0]*u+nU[q1]*v+nU[q2]*w));if(h>Hb[q]){Hb[q]=h;bX[q]=nX[q0]*u+nX[q1]*v+nX[q2]*w;bY[q]=nY[q0]*u+nY[q1]*v+nY[q2]*w;bE[q]=nD[q0]*u+nD[q1]*v+nD[q2]*w}}};
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const v=((x-A[0])*(C[1]-A[1])-(C[0]-A[0])*(y-A[1]))/de,w=((B[0]-A[0])*(y-A[1])-(x-A[0])*(B[1]-A[1]))/de,u=1-v-w;if(u<-1e-4||v<-1e-4||w<-1e-4)continue;const sx=A[2]*u+B[2]*v+C[2]*w,sy=A[3]*u+B[3]*v+C[3]*w,r=sh?1-this.shp(sh.u,sx,sy):sx*sx+sy*sy;if(r>=1||(sh&&this.sd(sx,sy)<0))continue;if(this.cutAt&&this.cutAt(sx,sy))continue;const q=y*GB+x,h=H*Math.sqrt(1-r)*Math.max(.16,1+nM[q0]*u+nM[q1]*v+nM[q2]*w+nE[q0]*u+nE[q1]*v+nE[q2]*w-.08*(nU[q0]*u+nU[q1]*v+nU[q2]*w));if(h>Hb[q]){Hb[q]=h;bX[q]=nX[q0]*u+nX[q1]*v+nX[q2]*w;bY[q]=nY[q0]*u+nY[q1]*v+nY[q2]*w;bE[q]=nD[q0]*u+nD[q1]*v+nD[q2]*w}}};
   for(let j=0;j<NL-1;j++)for(let i=0;i<NL-1;i++){const q=j*NL+i;if(!(this.inn[q]||this.inn[q+1]||this.inn[q+NL]||this.inn[q+NL+1]))continue;put(q,q+1,q+NL+1);put(q,q+NL+1,q+NL)}
  }
  film(){const Hb=this.Hb,Hf=this.Hf;
@@ -294,7 +338,7 @@ class Sim{
    if(!crumb&&F.glue){this.anchor(F);const n=F.cells.length;let gx=0,gy=0,x=F.ax+F.ox,y=F.ay+F.oy;
     for(const f of fs){const X=x-f.x,Y=y-f.y,R=.13+F.r*.6,w=Math.exp(-(X*X+Y*Y)/(R*R))*f.F*(1-.7*(f.sd||0));if(w<.03||f.arm)continue;const sp=Math.hypot(f.vx,f.vy);
      F.ox=clamp(F.ox+f.vx*w*dt*.10/n,-.06,.06);F.oy=clamp(F.oy+f.vy*w*dt*.10/n,-.06,.06);F.da=clamp(F.da+(F.lay-.5)*w*sp*dt*2.4/n,-.9,.9);F.loose=Math.min(.5,F.loose+w*dt*(.4+sp)*.5/n);F.tx=clamp(F.tx+(F.ad-.5)*w*sp*dt*1.2,-.4,.4);F.ty=clamp(F.ty+(F.lay-.5)*w*sp*dt*1.2,-.4,.4);F.rub+=w*sp*dt/n;
-     if(n<6){const d0=F.dmg;F.dmg=Math.min(1,d0+w*dt*(.16+.75*Math.min(2.5,sp))*(.5+F.lay)/Math.sqrt(n));if((F.dmg*4|0)>(d0*4|0))grind++}
+     if(n<6){const d0=F.dmg;F.dmg=Math.min(1,d0+w*dt*(.16+.75*Math.min(2.5,sp))*(this.grindRate||1)*(.5+F.lay)/Math.sqrt(n));if((F.dmg*4|0)>(d0*4|0))grind++}
      if(n<3&&F.rub>.8+F.ad*5){F.glue=0;F.lift+=.015;F.loose=.6;F.vx=f.vx*.3;F.vy=f.vy*.3;break}}
     const k=1-Math.exp(-dt*70);x=F.ax+F.ox;y=F.ay+F.oy;F.vx=(x-F.x)*k/dt;F.vy=(y-F.y)*k/dt;F.x+=(x-F.x)*k;F.y+=(y-F.y)*k;let da=F.aa+F.da-F.a;da-=Math.round(da/TAU)*TAU;F.a+=da*k;F.va=0;
     F.vl-=5*dt;F.lift+=F.vl*dt;if(F.lift<0){F.lift=0;F.vl*=-.25}
@@ -322,6 +366,7 @@ class Sim{
  ooze(dt){const fs=this.fs;
   const press=(x,y)=>{let p=this.res*.22;for(const f of fs){const d=(x-f.x)**2+(y-f.y)**2;p+=f.F*Math.exp(-d/.06)}return p};
   this.res*=Math.exp(-dt*1.1);
+
   if(this.res>.01||fs.length){for(const b of this.bonds){if(!b.br)continue;const A=this.cells[b.a],B=this.cells[b.b],p=this.cellMap(A,b.w[0],b.w[1]),q=this.cellMap(B,b.w[0],b.w[1]);b.open=Math.hypot(p[0]-q[0],p[1]-q[1]);b.p=p;b.q=q;
     if(this.vol>this.volMax)continue;const x=(p[0]+q[0])/2,y=(p[1]+q[1])/2;if(this.grid(this.Hb,GB,x,y)<.03)continue;
     const P=press(x,y);if(P<.02||this.time-b.t<.05)continue;const am=P*dt*b.L*(5+90*Math.min(.08,b.open))*(1-this.vol/this.volMax*.7);this.deposit(x,y,am,.022+.02*Math.min(1,b.open*12),.5+.5*Math.sin(b.a*7.3+this.time*.6))}}
@@ -333,7 +378,7 @@ class Sim{
   let touch=0,i0=N,i1=0,j0=N,j1=0;for(let j=0,q=0;j<N;j++)for(let i=0;i<N;i++,q++)if(g[q]>1e-5){if(i<i0)i0=i;if(i>i1)i1=i;if(j<j0)j0=j;if(j>j1)j1=j}
   i0=Math.max(1,i0-6);j0=Math.max(1,j0-6);i1=Math.min(N-2,i1+6);j1=Math.min(N-2,j1+6);const HB=this.Hb,sl=this.kind===1,hk=sl&&this.multi?0:.55,gk=sl?.004:.035;this.gk=1;if(j0-1<this.pj0)this.pj0=j0-1;if(j1+1>this.pj1)this.pj1=j1+1;
   for(let j=j0-1;j<=j1+1;j++)for(let i=i0-1;i<=i1+1;i++){const q=j*N+i,x=(i+.5)/N*2-1,y=(j+.5)/N*2-1;let a=0,b=0;const gb=((j>>1)*GB+(i>>1));a=this.bvx[gb]*.9;b=this.bvy[gb]*.9;
-   for(const f of fs){const X=x-f.x,Y=y-f.y,r2=X*X+Y*Y;if(r2<.12){const w=Math.exp(-r2/.017)*Math.min(1,f.F),r=Math.sqrt(r2)+1e-4;const rd=f.F*(sl?.95:.55)*Math.exp(-((r-.09)**2)/.004)*(1-(f.sd||0));a+=(f.vx*.85-a)*w+X/r*rd;b+=(f.vy*.85-b)*w+Y/r*rd;touch+=w*g[q]}
+   for(const f of fs){const X=x-f.x,Y=y-f.y,r2=X*X+Y*Y;if(r2<.12){const w=Math.exp(-r2/(this.pressR2||.017))*Math.min(1,f.F),r=Math.sqrt(r2)+1e-4;const rd=f.F*(sl?.95:.55)*Math.exp(-((r-.09)**2)/.004)*(1-(f.sd||0));a+=(f.vx*(this.drag||.85)-a)*w+X/r*rd;b+=(f.vy*(this.drag||.85)-b)*w+Y/r*rd;touch+=w*g[q]}
     if(f.sd>.02&&g[q]>.001){const dn=X*f.nx+Y*f.ny,la=Math.abs(X*f.ny-Y*f.nx),pn=clamp(.06-dn-la*la*.8,0,.1)*10*f.sd*f.F;if(pn>0){const v=pn*(.25+Math.max(0,f.vx*f.nx+f.vy*f.ny));a+=(f.nx*v-a)*pn;b+=(f.ny*v-b)*pn}}}
    VX[q]=a;VY[q]=b;{const oi=i&1?(i<N-1?1:0):(i?-1:0),oj=j&1?(j<N-1?GB:0):(j?-GB:0);hh[q]=(HB[gb]*.5625+(HB[gb+oi]+HB[gb+oj])*.1875+HB[gb+oi+oj]*.0625)*hk+g[q]+y*gk}}
   this.gooTouch=mix(this.gooTouch,touch,.3);if(sl)for(const f of fs)this.plow(f,dt);
@@ -350,12 +395,13 @@ class Sim{
    for(let k=0;k<2;k++){const o=k?q+N:q+1,G2=g2[o];if(G<.0004&&G2<.0004)continue;let d=hh[q]-hh[o];const s=d<0?-1:1;d=Math.abs(d)-tau;{const m0=s>0?G:G2,hq=HB[(j>>1)*GB+(i>>1)],ho=k?HB[((j+1)>>1)*GB+(i>>1)]:HB[(j>>1)*GB+((i+1)>>1)];if(s>0?(ho<.02&&hq>=.02):(hq<.02&&ho>=.02))d-=this.multi?.05:.32;else if(hq<.02&&ho<.02&&m0<(this.multi?.018:.075))continue;}if(d<=0)continue;const m=s>0?G:G2,fl=Math.min(m*.2,d*Math.min(.115,Math.min(1,m*m*160+m*3)*kf*.22));if(fl<=0)continue;const src=s>0?q:o,dst=s>0?o:q,gd=g[dst];c[dst]=(c[dst]*gd+c[src]*fl)/(gd+fl+1e-9);U[dst]=(U[dst]*gd+U[src]*fl)/(gd+fl+1e-9);V[dst]=(V[dst]*gd+V[src]*fl)/(gd+fl+1e-9);g[src]-=fl;g[dst]+=fl}}
   if(sum>1){const k=clamp(this.vol/sum,.97,1.03);for(let q=0;q<g.length;q++)g[q]*=k}
   // 出袋边的收回来
-  for(let k=0;k<N;k++)for(const q of [k,N+k,(N-1)*N+k,k*N,k*N+N-1])g[q]=0;
+  g.fill(0,0,2*N);g.fill(0,(N-1)*N);
+  for(let q=2*N;q<(N-1)*N;q+=N)g[q]=g[q+N-1]=0;
  }
  // 冰沙：手指犁过去，中间挖出沟，两边和前面堆起来
  plow(f,dt){const g=this.q_g,c=this.q_c,px=f.px===undefined?f.x:f.px,py=f.py===undefined?f.y:f.py,L=Math.hypot(f.x-px,f.y-py),n=Math.min(8,1+(L/.035|0)),r0=.085,r1=.15,ux=(f.x-px)/(L+1e-4),uy=(f.y-py)/(L+1e-4);f.px=f.x;f.py=f.y;
   for(let s=1;s<=n;s++){const x=px+(f.x-px)*s/n,y=py+(f.y-py)*s/n,k=Math.min(.6,(L/n/.05*.9+dt*2.5)*Math.min(1,f.F*1.4)),i0=Math.max(2,((x-r1)*.5+.5)*GG|0),i1=Math.min(GG-3,((x+r1)*.5+.5)*GG|0),j0=Math.max(2,((y-r1)*.5+.5)*GG|0),j1=Math.min(GG-3,((y+r1)*.5+.5)*GG|0);let v=0,vc=0,W=0;
-   for(let pass=0;pass<2;pass++){if(pass&&(!W||!v))break;if(pass)vc/=v;for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const X=(i+.5)/GG*2-1-x,Y=(j+.5)/GG*2-1-y,r=Math.sqrt(X*X+Y*Y),q=j*GG+i;if(r<r0){if(!pass){const t=Math.max(0,g[q]-.026)*k*(1-(r/r0)**2);g[q]-=t;v+=t;vc+=t*c[q]}}
+   for(let pass=0;pass<2;pass++){if(pass&&(!W||!v))break;if(pass)vc/=v;for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const X=(i+.5)/GG*2-1-x,Y=(j+.5)/GG*2-1-y,r=Math.sqrt(X*X+Y*Y),q=j*GG+i;if(r<r0){if(!pass){const t=Math.max(0,g[q]-.034)*k*(1-(r/r0)**2);g[q]-=t;v+=t;vc+=t*c[q]}}
      else if(r<r1&&g[q]>.004){const w=(1-(r-r0)/(r1-r0))*(1+.7*(X*ux+Y*uy)/r);if(!pass)W+=w;else{const a=v*w/W;c[q]=(c[q]*g[q]+vc*a)/(g[q]+a);g[q]+=a}}}}
    if(j0<this.pj0)this.pj0=j0;if(j1>this.pj1)this.pj1=j1}}
  shape(body){let x0=9,x1=-9,y0=9,y1=-9,n=0,V=0;const N=GG;for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/N*2-1,y=(j+.5)/N*2-1,h=this.grid(this.Hb,GB,x,y);V+=h;if(h>.02||(!body&&this.q_g[j*N+i]>.03)){n++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}}return{w:x1-x0,h:y1-y0,x0,x1,y0,y1,area:n*4/N/N,vol:V*4/N/N}}
@@ -364,11 +410,12 @@ class Sim{
   const S=this.strands,R=this.R;
   for(const f of this.fingers.values()){if(this.kind===1)break;const mvd=Math.hypot(f.x-f.ox,f.y-f.oy);if(!f.st&&mvd>.07&&this.grid(this.q_g,GG,f.ox,f.oy)>.018){f.st=1;for(const a of f.anch)S.push({f,ax:f.ox+a[0],ay:f.oy+a[1],off:[a[0]*.25,a[1]*.25],r:.009+.017*a[3]*a[3],lim:a[2]*.62,ret:0,c:a[3]})}
    if(f.st&&mvd>.5){f.ox=f.x;f.oy=f.y;f.st=0}else if(!f.st&&mvd>.12){f.ox=mix(f.ox,f.x,.2);f.oy=mix(f.oy,f.y,.2)}}
-  if(this.kind!==1&&this.fingers.size&&this.res>.02)for(const b of this.bonds){if(!b.br||b.st||!b.p||S.length>70)continue;if(b.open>.022&&b.open<.07&&R()<.07){const g=this.grid(this.q_g,GG,(b.p[0]+b.q[0])/2,(b.p[1]+b.q[1])/2);if(g>.006){b.st=1;S.push({b,r:.006+.010*R(),lim:.10+.16*R(),ret:0,c:R()})}}}
+  if(this.kind!==1&&this.fingers.size&&this.res>.02)for(const b of this.bonds){if(!b.br||b.st||!b.p||S.length>(this.maxSilk||70))continue;if(b.open>.022&&b.open<.07&&R()<.07){const g=this.grid(this.q_g,GG,(b.p[0]+b.q[0])/2,(b.p[1]+b.q[1])/2);if(g>.006){b.st=1;S.push({b,r:.006+.010*R(),lim:.10+.16*R(),ret:0,c:R()})}}}
   for(let i=S.length-1;i>=0;i--){const s=S[i];let A,B;
    if(s.b){A=this.cellMap(this.cells[s.b.a],s.b.w[0],s.b.w[1]);B=this.cellMap(this.cells[s.b.b],s.b.w[0],s.b.w[1])}
    else{const vx=this.grid(this.bvx,GB,s.ax,s.ay),vy=this.grid(this.bvy,GB,s.ax,s.ay);s.ax+=vx*dt;s.ay+=vy*dt;A=[s.ax,s.ay];B=s.f?[s.f.x+s.off[0],s.f.y+s.off[1]]:s.end}
    const L=Math.hypot(A[0]-B[0],A[1]-B[1]);s.L=L;
+   if(this.maxSilk){s.life=(s.life||0)+dt;if(!s.ret&&s.life>(s.b?.28:.50)+s.c*.16)s.ret=.001}
    if(!s.ret&&L>s.lim){s.ret=.001;s.mid=1}
    if(!s.ret&&!this.fingers.size&&this.time-(this.busyT||0)>.25+s.c*1.1)s.ret=.001; // 松手后，丝慢慢缩回去
    if(s.ret){s.ret+=dt*(s.mid?3.2:1.6);if(s.ret>=1){if(s.b)s.b.st=0;S.splice(i,1);continue}}
@@ -379,7 +426,7 @@ class Sim{
   const W=512*4,T=this.cellTex,put=(i,F,x,y,z,loose,dmg)=>{const o=i*4;T[o]=x;T[o+1]=y;T[o+2]=F?F.a:0;T[o+3]=F?1:0;T[W+o]=z;T[W+o+1]=F?(F.gx||0)*(F.flip?.5:1)+F.tx:0;T[W+o+2]=F?(F.gy||0)*(F.flip?.5:1)+F.ty:0;T[W+o+3]=F?F.flip:0;T[2*W+o]=loose;T[2*W+o+1]=dmg;T[2*W+o+2]=F?Math.min(1,(F.wet||0)*14):0;T[2*W+o+3]=0};
   for(const c of this.cells){const F=c.fr;if(!F){put(c.i,null,0,0,0,0,0);continue}const p=this.cellMap(c,c.w[0],c.w[1]);c.x=p[0];c.y=p[1];const X=p[0]-F.x,Y=p[1]-F.y;
    // 大片保留原来的弧度
-   put(c.i,F,p[0],p[1],F.z+F.lift+F.lay*.012+X*(F.gx+F.tx)+Y*(F.gy+F.ty)-(X*X+Y*Y)*.55,F.loose,F.dmg)}
+   put(c.i,F,p[0],p[1],F.z+F.lift+F.lay*.012+X*((F.gx===undefined?0:F.gx)+F.tx)+Y*((F.gy===undefined?0:F.gy)+F.ty)-(X*X+Y*Y)*.55,F.loose,F.dmg)}
   for(const k of this.crumbs){if(k.on)put(k.i,k,k.x,k.y,k.z+k.lift+.006,1,0);else put(k.i,null,9,9,-1,-1,0)}
   if(this.gk||!this.packed){this.gk=0;this.gooNew=1;const a=this.packed?this.pj0:0,b=this.packed?this.pj1:GG-1;this.gj0=a;this.gj1=b;const g=this.gooTex;for(let q=a*GG,o=q*4;q<(b+1)*GG;q++,o+=4){g[o]=this.q_g[q];g[o+1]=this.q_c[q];g[o+2]=this.q_u[q];g[o+3]=this.q_v[q]}this.pj0=GG;this.pj1=0}
   if(this.rk||!this.packed){this.rk=0;this.baseNew=1;const b=this.baseTex;for(let q=0,o=0;q<GB*GB;q++,o+=4){b[o]=this.Hb[q];b[o+1]=this.Hf[q];b[o+2]=this.bD[q];b[o+3]=this.hide?this.hide[q]:0}}this.packed=1;

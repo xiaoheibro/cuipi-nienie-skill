@@ -1,0 +1,12 @@
+Object.assign(STOCK,{
+croissant:{
+  name:'可颂',
+  shape:{from:'image',size:.70,height:.34},
+  shell:{thick:.018,cells:230,strength:.78,clusters:40,snapAt:.54,inner:[.80,.60,.34],rim:.020,crumb:30,bright:1.05,bump:.020,rough:.55,gloss:.14},
+  flesh:{hold:.20,back:.6,mul:[.86,.76,.62],add:[0,0,0],bump:.026},
+  goo:{milky:true,thick:1.05,amount:230,tint:[.86,.86,.88],tint2:[1.0,1.0,1.05],wet:[1,.90,.70],thin:[1,.92,.72],strand:[.02,.02,.01]},
+  grain:'any',
+  sound:{set:'flaky',pitch:1},
+  again:'再来一个',
+  hint:['按一下，酥皮先裂','顺着弯揉一揉，掉渣','两头往中间挤，挤出奶油']}
+});

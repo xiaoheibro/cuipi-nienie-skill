@@ -1,0 +1,12 @@
+Object.assign(STOCK,{
+bear:{
+  name:'小熊软糖',
+  shape:{from:'image',size:.70,height:.36},
+  shell:{thick:.022,cells:130,strength:1.05,clusters:30,snapAt:.62,inner:[1,.80,.78],rim:.024,crumb:18,bright:1.0,bump:.010,rough:.16,gloss:.75},
+  flesh:{hold:.24,back:.75,mul:[1.05,1,1],add:[0,0,0],bump:.016},
+  goo:{type:'soda',thick:.85,amount:240,tint:[1,1,1],tint2:[1.2,1.15,1.1],wet:[.80,.92,1],thin:[.70,.92,1],strand:[.05,.12,.15]},
+  grain:'any',
+  sound:{set:'sugar',pitch:1},
+  again:'再来一只',
+  hint:['按肚子，敲开糖壳','松手等一会儿，袋子会鼓起来','再按下去，听它嘶嘶放气']}
+});

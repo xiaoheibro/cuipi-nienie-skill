@@ -1,0 +1,12 @@
+Object.assign(STOCK,{
+egg:{
+  name:'咸鸭蛋',
+  shape:{ax:.505,ay:.66,taper:-.13,rot:-.30,height:.38},
+  shell:{thick:.022,cells:235,strength:.9,clusters:26,snapAt:.56,inner:[.70,.72,.65],rim:.013,
+         uv:[.44,.44,.5,.5],bright:.8,bump:.010,rough:.52,gloss:.20},
+  flesh:{hold:.25,mul:[1,1,1],add:[0,0,0],bump:.022},
+  goo:{thick:1.0,amount:300,tint:[1,1,1],tint2:[1.05,1.35,1.4],wet:[1,.66,.36]},
+  grain:'wide',
+  sound:{set:'e',pitch:1},
+  hint:['点一下，先敲开青壳','两根手指往中间挤，挤出蛋黄','拖着揉一揉，慢慢拉出流油蛋黄']}
+});
